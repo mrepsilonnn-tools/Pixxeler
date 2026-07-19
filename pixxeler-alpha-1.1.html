@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>pixxeler</title>
+    <!-- Importing an 8-bit style font for the arcade aesthetic -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #1a1a24;
+            --panel-color: #2a2a3a;
+            --border-color: #44445c;
+            --text-color: #ffffff;
+            --active-color: #ff4757;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Press Start 2P', monospace;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        h1.logo {
+            font-size: 32px;
+            margin-bottom: 25px;
+            color: #fff;
+            text-shadow: 3px 3px 0px var(--border-color);
+            letter-spacing: 2px;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: row;
+            gap: 20px;
+            background: var(--panel-color);
+            padding: 20px;
+            border: 4px solid var(--border-color);
+            box-shadow: 6px 6px 0px #000;
+            max-width: 95vw;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+                align-items: center;
+            }
+        }
+
+        /* Sidebar & Controls */
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 240px;
+        }
+
+        .control-group {
+            border: 2px solid var(--border-color);
+            padding: 10px;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .group-title {
+            font-size: 9px;
+            margin-bottom: 8px;
+            color: #8888a0;
+            text-transform: uppercase;
+        }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        button, select {
+            background: #3a3a50;
+            border: 2px solid var(--border-color);
+            color: white;
+            padding: 8px 4px;
+            font-size: 9px;
+            cursor: pointer;
+            outline: none;
+            width: 100%;
+            text-align: center;
+        }
+
+        button:hover {
+            background: #4a4a6a;
+        }
+
+        button.active {
+            background: var(--active-color);
+            border-color: #ff6b81;
+        }
+
+        select {
+            appearance: none;
+            text-align-last: center;
+            cursor: pointer;
+        }
+
+        /* Color Palette Grid */
+        .palette {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+
+        .color-swatch {
+            aspect-ratio: 1;
+            border: 2px solid transparent;
+            cursor: pointer;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.2);
+        }
+
+        .color-swatch.active {
+            border-color: #fff;
+            transform: scale(1.05);
+            box-shadow: 0 0 4px #fff;
+        }
+
+        /* Canvas Wrapper & Board */
+        .canvas-area {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #111;
+            border: 4px solid var(--border-color);
+            position: relative;
+        }
+
+        .pixel-board {
+            display: grid;
+            width: 480px;
+            height: 480px;
+            background-size: cover;
+            touch-action: none; /* Prevents scrolling while drawing on mobile */
+        }
+
+        @media (max-width: 520px) {
+            .pixel-board {
+                width: 320px;
+                height: 320px;
+            }
+        }
+
+        .pixel {
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
+        }
+
+        .pixel.grid-on {
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+        }
+    </style>
+</head>
+<body>
+
+    <h1 class="logo">pixxeler</h1>
+
+    <div class="container">
+        <!-- Sidebar Controls -->
+        <div class="controls">
+            
+            <!-- Resolution Selector -->
+            <div class="control-group">
+                <div class="group-title">Resolution</div>
+                <div class="btn-grid">
+                    <button id="res-16" class="active" onclick="changeResolution(16)">16x16</button>
+                    <button id="res-32" onclick="changeResolution(32)">32x32</button>
+                </div>
+            </div>
+
+            <!-- Tools Section -->
+            <div class="control-group">
+                <div class="group-title">Tools</div>
+                <div class="btn-grid" style="grid-template-columns: 1fr;">
+                    <button id="tool-draw" class="active" onclick="setTool('draw')">Draw</button>
+                    <button id="tool-erase" onclick="setTool('erase')">Eraser</button>
+                    <button id="tool-fill" onclick="setTool('fill')">Fill Shade</button>
+                </div>
+                <button id="btn-grid-toggle" class="active" onclick="toggleGrid()" style="margin-top: 6px;">Grid: ON</button>
+            </div>
+
+            <!-- Color Palette -->
+            <div class="control-group">
+                <div class="group-title">Colors</div>
+                <div class="palette" id="color-palette"></div>
+            </div>
+
+            <!-- Exporting Controls -->
+            <div class="control-group">
+                <div class="group-title">Export File</div>
+                <div class="btn-grid" style="grid-template-columns: 1fr; gap: 6px;">
+                    <select id="export-format">
+                        <option value="png">PNG</option>
+                        <option value="jpeg">JPG</option>
+                        <option value="jfif">JFIF</option>
+                        <option value="bmp">BMP</option>
+                    </select>
+                    <button onclick="exportImage()" style="background: #2ed573;">Download</button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Interactive Board Space -->
+        <div class="canvas-area">
+            <div class="pixel-board" id="board"></div>
+        </div>
+    </div>
+
+    <script>
+        // Exact color configurations requested
+        const colors = [
+            { name: 'red', hex: '#FF0000' }, { name: 'blue', hex: '#0000FF' }, 
+            { name: 'yellow', hex: '#FFFF00' }, { name: 'green', hex: '#008000' }, 
+            { name: 'magenta', hex: '#FF00FF' }, { name: 'cyan', hex: '#00FFFF' }, 
+            { name: 'navy blue', hex: '#000080' }, { name: 'white', hex: '#FFFFFF' }, 
+            { name: 'black', hex: '#000000' }, { name: 'light gray', hex: '#D3D3D3' }, 
+            { name: 'dark gray', hex: '#A9A9A9' }, { name: 'purple', hex: '#800080' }, 
+            { name: 'pink', hex: '#FFC0CB' }, { name: 'lime', hex: '#00FF00' }, 
+            { name: 'light yellow', hex: '#FFFFE0' }, { name: 'gold', hex: '#FFD700' }, 
+            { name: 'silver gray', hex: '#C0C0C0' }, { name: 'orange', hex: '#FFA500' }, 
+            { name: 'brown', hex: '#A52A2A' }, { name: 'light brown', hex: '#B5651D' }, 
+            { name: 'dark green', hex: '#006400' }
+        ];
+
+        let currentSize = 16;
+        let selectedColor = '#FF0000'; // Defaults to Red
+        let currentTool = 'draw'; // draw, erase, fill
+        let showGrid = true;
+        let isDrawing = false;
+        
+        // Internal standard tracking matrix for the state of the drawing matrix
+        let pixelGridData = []; 
+
+        const board = document.getElementById('board');
+        const paletteContainer = document.getElementById('color-palette');
+
+        // Initialize the app structure
+        function init() {
+            buildPalette();
+            buildGrid();
+            setupPointerListeners();
+        }
+
+        // Generate Color Swatches dynamically
+        function buildPalette() {
+            paletteContainer.innerHTML = '';
+            colors.forEach((c, index) => {
+                const swatch = document.createElement('div');
+                swatch.classList.class = 'color-swatch';
+                swatch.className = 'color-swatch';
+                swatch.style.backgroundColor = c.hex;
+                swatch.title = c.name;
+                if(c.hex === selectedColor) swatch.classList.add('active');
+                
+                swatch.addEventListener('click', () => {
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+                    swatch.classList.add('active');
+                    selectedColor = c.hex;
+                    // Auto switch back to draw mode if user chooses a color while on the eraser
+                    if (currentTool === 'erase') setTool('draw');
+                });
+                paletteContainer.appendChild(swatch);
+            });
+        }
+
+        // Build grid layout depending on size settings
+        function buildGrid() {
+            board.innerHTML = '';
+            board.style.gridTemplateColumns = `repeat(${currentSize}, 1fr)`;
+            board.style.gridTemplateRows = `repeat(${currentSize}, 1fr)`;
+            
+            pixelGridData = Array(currentSize * currentSize).fill('transparent');
+
+            for (let i = 0; i < currentSize * currentSize; i++) {
+                const pixel = document.createElement('div');
+                pixel.classList.add('pixel');
+                if (showGrid) pixel.classList.add('grid-on');
+                pixel.dataset.index = i;
+                pixel.style.backgroundColor = 'transparent';
+                board.appendChild(pixel);
+            }
+        }
+
+        function changeResolution(size) {
+            currentSize = size;
+            document.getElementById('res-16').classList.toggle('active', size === 16);
+            document.getElementById('res-32').classList.toggle('active', size === 32);
+            buildGrid();
+        }
+
+        function setTool(tool) {
+            currentTool = tool;
+            document.getElementById('tool-draw').classList.toggle('active', tool === 'draw');
+            document.getElementById('tool-erase').classList.toggle('active', tool === 'erase');
+            document.getElementById('tool-fill').classList.toggle('active', tool === 'fill');
+        }
+
+        function toggleGrid() {
+            showGrid = !showGrid;
+            const btn = document.getElementById('btn-grid-toggle');
+            btn.textContent = `Grid: ${showGrid ? 'ON' : 'OFF'}`;
+            btn.classList.toggle('active', showGrid);
+            
+            document.querySelectorAll('.pixel').forEach(p => {
+                p.classList.toggle('grid-on', showGrid);
+            });
+        }
+
+        // Interacting with the canvas nodes via pointer positions
+        function handleActionAtElement(element) {
+            if (!element || !element.classList.contains('pixel')) return;
+            const index = parseInt(element.dataset.index);
+
+            if (currentTool === 'draw') {
+                element.style.backgroundColor = selectedColor;
+                pixelGridData[index] = selectedColor;
+            } else if (currentTool === 'erase') {
+                element.style.backgroundColor = 'transparent';
+                pixelGridData[index] = 'transparent';
+            } else if (currentTool === 'fill') {
+                floodFill(index);
+            }
+        }
+
+        // Standard Flood Fill implementation
+        function floodFill(startIndex) {
+            const targetColor = pixelGridData[startIndex];
+            const replacementColor = selectedColor;
+            
+            if (targetColor === replacementColor) return;
+
+            const queue = [startIndex];
+            const pixels = board.children;
+
+            while(queue.length > 0) {
+                const curr = queue.shift();
+                if (pixelGridData[curr] !== targetColor) continue;
+
+                pixelGridData[curr] = replacementColor;
+                pixels[curr].style.backgroundColor = replacementColor;
+
+                const x = curr % currentSize;
+                const y = Math.floor(curr / currentSize);
+
+                // Add neighbors to check (North, South, East, West boundaries)
+                if (x > 0) queue.push(curr - 1);
+                if (x < currentSize - 1) queue.push(curr + 1);
+                if (y > 0) queue.push(curr - currentSize);
+                if (y < currentSize - 1) queue.push(curr + currentSize);
+            }
+        }
+
+        // Universal pointer capture mapping for drag gestures (Mobile & Desktop compatible)
+        function setupPointerListeners() {
+            // Desktop Mouse
+            board.addEventListener('mousedown', (e) => {
+                isDrawing = true;
+                handleActionAtElement(e.target);
+            });
+
+            window.addEventListener('mouseup', () => { isDrawing = false; });
+
+            board.addEventListener('mousemove', (e) => {
+                if (!isDrawing) return;
+                handleActionAtElement(e.target);
+            });
+
+            // Touch support for dragging via finger input positions
+            board.addEventListener('touchstart', (e) => {
+                isDrawing = true;
+                const touch = e.touches[0];
+                const elem = document.elementFromPoint(touch.clientX, touch.clientY);
+                handleActionAtElement(elem);
+            });
+
+            board.addEventListener('touchmove', (e) => {
+                if (!isDrawing) return;
+                const touch = e.touches[0];
+                const elem = document.elementFromPoint(touch.clientX, touch.clientY);
+                handleActionAtElement(elem);
+            });
+
+            window.addEventListener('touchend', () => { isDrawing = false; });
+        }
+
+        // Processing Canvas Output Data structures cleanly
+        function exportImage() {
+            const format = document.getElementById('export-format').value;
+            const outputCanvas = document.createElement('canvas');
+            outputCanvas.width = currentSize;
+            outputCanvas.height = currentSize;
+            const ctx = outputCanvas.getContext('2d');
+
+            // If saving to an opaque compression standard format (jpeg/jfif), transparent sections must fill standard white background
+            if (format === 'jpeg' || format === 'jfif') {
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(0, 0, currentSize, currentSize);
+            }
+
+            // Draw out exact dimensions pixel configurations mapped
+            for (let i = 0; i < pixelGridData.length; i++) {
+                const color = pixelGridData[i];
+                if (color !== 'transparent') {
+                    const x = i % currentSize;
+                    const y = Math.floor(i / currentSize);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(x, y, 1, 1);
+                }
+            }
+
+            // Handle unique header extensions types mapping correctly
+            let mimeType = 'image/png';
+            if (format === 'jpeg' || format === 'jfif') mimeType = 'image/jpeg';
+            if (format === 'bmp') mimeType = 'image/bmp';
+
+            const dataUrl = outputCanvas.toDataURL(mimeType);
+            const link = document.createElement('a');
+            link.download = `pixel-art.${format}`;
+            link.href = dataUrl;
+            link.click();
+        }
+
+        // Kickstart environment setup
+        window.onload = init;
+    </script>
+</body>
+</html>
